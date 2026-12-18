@@ -2,7 +2,7 @@
 import * as pdfjsLib from './lib/pdf.min.mjs';
 import { formatDate, sameDate, weekday } from './js/util.js';
 import { extractPdf, groupExams } from './js/pdf-parser.js';
-import { checkDuplicates, checkCapacity, detailSummary } from './js/checks.js';
+import { checkDuplicates, checkCapacity, detailSummary, notedStudents } from './js/checks.js';
 import { matchSchedule, buildReportLines, aliasKey, scheduleKey } from './js/matcher.js';
 import { buildReport } from './js/report-export.js';
 import { readReportSheet, computePayroll, buildPayrollWorkbook, SOURCES, SOURCE_LABEL } from './js/payroll.js';
@@ -104,7 +104,7 @@ async function loadTcFile(f) {
     if (!ws) throw new Error('file không có sheet nào.');
     const rep = readReportSheet(ws);
     state.tc = { fileName: f.name, sheetName: ws.name, report: rep };
-    state.schedule = rep.rows.map((r) => ({ time: r.time, subject: r.subject, khoi: r.khoi, doiTuong: r.doiTuong, lan: r.lan }));
+    state.schedule = rep.rows.map((r) => ({ time: r.time, subject: r.subject, khoi: r.khoi, doiTuong: r.doiTuong, lan: r.lan, cbctCount: r.cbctCount, cbctNames: r.cbctNames }));
     state.scheduleIssues = rep.warnings.filter((w) => !/ngày thi|Tên sheet là ngày/i.test(w));
     pay.report = rep;
     if (rep.date) $('#check-date').value = dateToInput(rep.date);
@@ -189,6 +189,7 @@ function renderFileList() {
 
 let lastResults = [];
 let lastDetail = [];
+let lastNoted = [];
 
 function recompute() {
   renderFileList();
@@ -205,6 +206,7 @@ function recompute() {
   const dups = checkDuplicates(files);
   const caps = checkCapacity(files, cfg.rooms);
   lastDetail = detailSummary(files);
+  lastNoted = notedStudents(files);
 
   // Cảnh báo
   const warns = [];
@@ -261,9 +263,19 @@ function recompute() {
     { label: 'Lần', key: 'lan' },
     { label: 'Phòng', key: 'room' },
     { label: 'Số MSV', key: 'count', num: true },
-    { label: 'Số ghi chú', key: 'notes', num: true },
+    { label: 'KĐ ĐK', key: 'kddk', num: true },
+    { label: 'MT/HT/BL', key: 'mthtbl', num: true },
+    { label: 'Ghi chú khác', key: 'other', num: true },
   ], lastDetail);
+
+  $('#noted-table').innerHTML = table(NOTED_COLS, lastNoted, (r) => (r.kind === 'other' ? 'review' : ''));
 }
+
+const NOTED_COLS = [
+  { label: 'Giờ thi', key: 'time' }, { label: 'Tên môn', key: 'subject', left: true }, { label: 'Đối tượng', key: 'doiTuong', left: true },
+  { label: 'Phòng', key: 'room' }, { label: 'Mã SV', key: 'msv' }, { label: 'Họ và tên', key: 'name', left: true },
+  { label: 'Ghi chú (PDF)', key: 'note', left: true }, { label: 'Loại', key: 'kindLabel' },
+];
 
 /** Bảng MSV trùng trong cùng ca: mỗi lần xuất hiện một dòng, gộp theo (ca, MSV). */
 function renderDupTable(dups, files) {
@@ -307,6 +319,7 @@ function renderMatchTable(results, groups) {
     { label: 'Phòng', get: (r) => r.group?.rooms.join(', ') ?? '' },
     { label: 'SL', num: true, get: (r) => r.group?.count ?? '' },
     { label: 'KĐ ĐK', num: true, get: (r) => r.group?.kddk ?? '' },
+    { label: 'MT/HT/BL', num: true, get: (r) => r.group?.mthtbl ?? '' },
   ], results, (r) => cls[r.status]);
   $('#match-table').innerHTML = html;
 
@@ -346,7 +359,7 @@ $('#btn-export-report').addEventListener('click', async () => {
   if (lastResults.some((r) => r.status === 'review') && !window.confirm('Còn dòng 🟡 chưa xác nhận ghép. Vẫn xuất báo cáo?')) return;
   try {
     setStatus(st, 'Đang tạo file…');
-    const buf = await buildReport(await getTemplate(), d, lines, ExcelJS);
+    const buf = await buildReport(await getTemplate(), d, lines, ExcelJS, state.tc?.report.staff);
     download(buf, `TC_thi_${formatDate(d, '.')}.xlsx`);
     setStatus(st, `✓ Đã xuất ${lines.length} môn thi.`, 'ok');
   } catch (e) {
@@ -357,9 +370,14 @@ $('#btn-export-report').addEventListener('click', async () => {
 $('#btn-export-detail').addEventListener('click', async () => {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Thong_ke_chi_tiet');
-  ws.addRow(['GIỜ THI', 'TÊN MÔN', 'ĐỐI TƯỢNG', 'TỔ', 'LẦN', 'PHÒNG', 'SỐ MSV', 'SỐ GHI CHÚ']).font = { bold: true };
-  lastDetail.forEach((r) => ws.addRow([r.time, r.subject, r.doiTuong, r.to, r.lan, r.room, r.count, r.notes]));
-  [10, 40, 30, 10, 6, 10, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.addRow(['GIỜ THI', 'TÊN MÔN', 'ĐỐI TƯỢNG', 'TỔ', 'LẦN', 'PHÒNG', 'SỐ MSV', 'SỐ TS KĐ ĐK', 'SỐ TS MT/HT/BL', 'GHI CHÚ KHÁC']).font = { bold: true };
+  lastDetail.forEach((r) => ws.addRow([r.time, r.subject, r.doiTuong, r.to, r.lan, r.room, r.count, r.kddk, r.mthtbl, r.other]));
+  [10, 40, 30, 10, 6, 10, 10, 12, 14, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  // Sheet 2: từng thí sinh có ghi chú, để biết cụ thể ai là KĐ ĐK, ai MT/HT/BL.
+  const ws2 = wb.addWorksheet('DS_co_ghi_chu');
+  ws2.addRow(NOTED_COLS.map((c) => c.label.toUpperCase())).font = { bold: true };
+  lastNoted.forEach((r) => ws2.addRow(NOTED_COLS.map((c) => r[c.key])));
+  [10, 40, 30, 10, 14, 28, 24, 14].forEach((w, i) => { ws2.getColumn(i + 1).width = w; });
   const d = checkDate();
   download(await wb.xlsx.writeBuffer(), `Thong_ke_chi_tiet_${d ? formatDate(d, '.') : ''}.xlsx`);
 });

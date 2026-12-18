@@ -1,7 +1,19 @@
 // Các kiểm tra trên danh sách thi: trùng mã SV, công suất phòng, bảng tổng hợp.
-import { roomBase } from './util.js';
+import { roomBase, classifyNote } from './util.js';
 
-const EMPTY_NOTES = ['', 'none', 'nan', 'kđđ', 'không xác định', 'chưa có thông tin'];
+const NOTE_LABEL = { kddk: 'KĐ ĐK', mthtbl: 'MT/HT/BL', other: 'Ghi chú khác' };
+
+/** Danh sách thí sinh có ghi chú (KĐ ĐK, MT/HT/BL, khác) để biết cụ thể là ai. */
+export function notedStudents(files) {
+  const out = [];
+  for (const { f, r } of allRows(files)) {
+    const kind = classifyNote(r.note);
+    if (!kind) continue;
+    out.push({ time: r.time, subject: f.subject, doiTuong: f.doiTuong, lan: f.lan, room: r.room, msv: r.msv, name: r.name, note: r.note, kind, kindLabel: NOTE_LABEL[kind], fileName: f.fileName });
+  }
+  const order = { kddk: 0, mthtbl: 1, other: 2 };
+  return out.sort((a, b) => a.time.localeCompare(b.time) || a.subject.localeCompare(b.subject, 'vi') || order[a.kind] - order[b.kind] || a.room.localeCompare(b.room, 'vi', { numeric: true }));
+}
 
 function* allRows(files) {
   for (const f of files) for (const r of f.rows) yield { f, r };
@@ -68,16 +80,17 @@ export function processTo(v) {
   return s;
 }
 
-/** Thống kê chi tiết theo Môn – Phòng – Tổ (như bản cũ). */
+/** Thống kê chi tiết theo Môn – Phòng – Tổ, đếm KĐ ĐK, MT/HT/BL, ghi chú khác. */
 export function detailSummary(files) {
   const map = new Map();
   for (const { f, r } of allRows(files)) {
     const to = processTo(r.to);
     const key = [r.time, f.subject, f.doiTuong, to, f.lan, r.room].join('|');
-    if (!map.has(key)) map.set(key, { time: r.time, subject: f.subject, doiTuong: f.doiTuong, to, lan: f.lan, room: r.room, count: 0, notes: 0 });
+    if (!map.has(key)) map.set(key, { time: r.time, subject: f.subject, doiTuong: f.doiTuong, to, lan: f.lan, room: r.room, count: 0, kddk: 0, mthtbl: 0, other: 0 });
     const g = map.get(key);
     g.count++;
-    if (!EMPTY_NOTES.includes(r.note.trim().toLowerCase())) g.notes++;
+    const kind = classifyNote(r.note);
+    if (kind) g[kind]++;
   }
   return [...map.values()].sort(
     (a, b) => a.time.localeCompare(b.time) || a.subject.localeCompare(b.subject, 'vi') || a.room.localeCompare(b.room, 'vi', { numeric: true })

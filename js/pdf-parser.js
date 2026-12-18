@@ -1,5 +1,5 @@
 // Đọc PDF danh sách thi: phần đầu trang (môn, đối tượng, lần, ngày) + bảng thí sinh.
-import { normalizeText, normalizeTime, parseViDate } from './util.js';
+import { normalizeText, normalizeTime, parseViDate, classifyNote } from './util.js';
 
 const HEADER_KEYS = [
   ['stt', ['stt']],
@@ -156,12 +156,14 @@ export function groupExams(files) {
     for (const r of f.rows) {
       const key = [r.time, f.subject, f.doiTuong, f.lan].join('|');
       if (!map.has(key)) {
-        map.set(key, { key, time: r.time, subject: f.subject, doiTuong: f.doiTuong, lan: f.lan, date: f.date, rooms: new Set(), count: 0, kddk: 0, sourceFiles: new Set() });
+        map.set(key, { key, time: r.time, subject: f.subject, doiTuong: f.doiTuong, lan: f.lan, date: f.date, rooms: new Set(), count: 0, kddk: 0, mthtbl: 0, sourceFiles: new Set() });
       }
       const g = map.get(key);
       if (r.room) g.rooms.add(r.room);
       g.count++;
-      if (/K\s*Đ/i.test(r.note)) g.kddk++;
+      const kind = classifyNote(r.note);
+      if (kind === 'kddk') g.kddk++;
+      if (kind === 'mthtbl') g.mthtbl++;
       g.sourceFiles.add(f.fileName);
     }
   }

@@ -101,12 +101,23 @@ export function readReportSheet(ws) {
       khoi: cellText(ws.getCell(`D${r}`).value).trim(),
       doiTuong: cellText(ws.getCell(`E${r}`).value).replace(/\s+/g, ' ').trim(),
       lan: cellText(cellRaw(ws.getCell(`F${r}`).value)).trim(),
+      cbctCount: cellRaw(ws.getCell(`G${r}`).value) ?? null, // SL CBCT, giữ nguyên để xuất lại
+      cbctNames: cellText(ws.getCell(`H${r}`).value), // Họ tên CBCT, giữ nguyên cách ghi
       rooms: cellText(ws.getCell(`I${r}`).value).trim(),
       names: splitNames(cellText(ws.getCell(`H${r}`).value)),
     });
   }
-  return { date, rows, warnings };
+  // Thành phần tổ chức thi (dòng 12–16) để xuất lại vào báo cáo.
+  const staff = {};
+  for (const a of STAFF_CELLS) {
+    const v = cellText(ws.getCell(a).value).trim();
+    if (v) staff[a] = v;
+  }
+  return { date, rows, warnings, staff };
 }
+
+/** Ô Thành phần tổ chức thi: Giám sát, CBTC, Trực KT1–3 (cột D) và Thanh tra… (cột I). */
+export const STAFF_CELLS = ['D12', 'D13', 'D14', 'D15', 'D16', 'I12', 'I13', 'I14', 'I15'];
 
 /** Tính tiền: mỗi (CBCT, buổi, nguồn) áp mức 1/2/≥3 ca. */
 export function computePayroll(date, rows, cfg) {

@@ -86,5 +86,8 @@ export function buildReportLines(results) {
       rooms: g ? g.rooms : [],
       count: g ? g.count : null,
       kddk: g ? g.kddk : null,
+      mthtbl: g ? g.mthtbl : null,
+      cbctCount: s ? s.cbctCount ?? null : null,
+      cbctNames: s ? s.cbctNames || '' : '',
     }));
 }

@@ -73,6 +73,22 @@ export const weekday = (dt) => new Date(Date.UTC(dt.y, dt.m - 1, dt.d)).getUTCDa
 
 export const formatDate = (dt, sep = '/') => `${pad(dt.d)}${sep}${pad(dt.m)}${sep}${dt.y}`;
 
+const EMPTY_NOTES = ['', 'none', 'nan', 'kdd', 'khong xac dinh', 'chua co thong tin'];
+
+/**
+ * Phân loại ô Ghi chú của một thí sinh trong PDF:
+ * 'kddk' (KĐĐK, KĐ ĐK, KDDK, KĐ-ĐK, Không đủ điều kiện),
+ * 'mthtbl' (MT, Miễn thi, HT, Hoãn thi, BL, Bảo lưu), 'other' (ghi chú khác), null (trống).
+ */
+export function classifyNote(note) {
+  const n = normalizeText(note);
+  if (EMPTY_NOTES.includes(n)) return null;
+  if (n.replace(/ /g, '').includes('kddk') || n.includes('khong du dieu kien')) return 'kddk';
+  const tokens = n.split(' ');
+  if (['mt', 'ht', 'bl'].some((t) => tokens.includes(t)) || /mien thi|hoan thi|bao luu/.test(n)) return 'mthtbl';
+  return 'other';
+}
+
 /** Phòng gốc: cụm số đầu tiên ("402A" → "402"); không có số thì giữ nguyên. */
 export function roomBase(room) {
   const s = String(room ?? '').trim();

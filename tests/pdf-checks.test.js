@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { extractPdf, groupExams, parsePdfPages } from '../js/pdf-parser.js';
-import { checkDuplicates, checkCapacity, roomSummary, detailSummary } from '../js/checks.js';
+import { checkDuplicates, checkCapacity, roomSummary, detailSummary, notedStudents } from '../js/checks.js';
+import { classifyNote } from '../js/util.js';
 
 const SAMPLE = 'tests/fixtures/sample.pdf';
 
@@ -81,6 +82,17 @@ test('bảng tổng hợp phòng và chi tiết', () => {
   assert.deepEqual(roomSummary(files), [{ time: '08:30', room: '401A', total: 2 }, { time: '08:30', room: '402A', total: 1 }]);
   const d = detailSummary(files);
   assert.equal(d.length, 3);
-  assert.deepEqual(d.find((x) => x.to === 'CH 33'), { time: '08:30', subject: 'A', doiTuong: 'X', to: 'CH 33', lan: '1', room: '401A', count: 1, notes: 1 });
+  assert.deepEqual(d.find((x) => x.to === 'CH 33'), { time: '08:30', subject: 'A', doiTuong: 'X', to: 'CH 33', lan: '1', room: '401A', count: 1, kddk: 1, mthtbl: 0, other: 0 });
   assert.equal(d.find((x) => x.room === '402A').to, '-');
+});
+
+test('phân loại ghi chú KĐ ĐK, MT/HT/BL, khác', () => {
+  for (const s of ['KĐĐK', 'KĐ ĐK', 'kddk', 'KĐ-ĐK', 'Không đủ điều kiện']) assert.equal(classifyNote(s), 'kddk', s);
+  for (const s of ['MT', 'Miễn thi', 'HT', 'hoãn thi', 'BL', 'Bảo lưu']) assert.equal(classifyNote(s), 'mthtbl', s);
+  assert.equal(classifyNote('Thi lại'), 'other');
+  for (const s of ['', 'none', 'Không xác định']) assert.equal(classifyNote(s), null, s);
+  const files = [mk('A', 'X', [st('1', '401A', '08:30', 'Miễn thi'), st('2', '401A', '08:30', 'Thi lại'), st('3', '401A', '08:30', 'KDDK')])];
+  assert.deepEqual(notedStudents(files).map((x) => x.kindLabel), ['KĐ ĐK', 'MT/HT/BL', 'Ghi chú khác']);
+  const g = groupExams(files)[0];
+  assert.deepEqual([g.kddk, g.mthtbl], [1, 1]);
 });
