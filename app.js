@@ -204,7 +204,7 @@ function recompute() {
   const results = matchSchedule(schedule, groups, cfg);
   lastResults = results;
   const dups = checkDuplicates(files);
-  const caps = checkCapacity(files, cfg.rooms);
+  const caps = checkCapacity(files, cfg.rooms, cfg.maxPerProctor ?? 48);
   lastDetail = detailSummary(files);
   lastNoted = notedStudents(files);
 
@@ -212,6 +212,9 @@ function recompute() {
   const warns = [];
   for (const c of caps.filter((x) => x.status === 'over')) {
     warns.push(['red', `Phòng ${c.base} – ca ${c.time}: ${c.total} SV vượt công suất ${c.capacity} (${Object.entries(c.parts).map(([r, n]) => `${r}: ${n}`).join(', ')})`]);
+  }
+  for (const c of caps) {
+    for (const d of c.doorsOver) warns.push(['red', `Cửa ${d.door} – ca ${c.time}: ${d.n} SV, vượt ${c.maxPerDoor} SV mà 1 CBCT được phụ trách (cộng tất cả môn/đối tượng xếp cùng cửa trong ca).`]);
   }
   for (const x of dups) {
     warns.push(['red', `Trùng mã SV ${x.msv} – ca ${x.time}: ${x.entries.map((e) => `${e.name ? e.name + ' – ' : ''}${e.subject} (${e.doiTuong}, phòng ${e.room})`).join(' | ')}`]);
@@ -249,11 +252,19 @@ function recompute() {
   $('#capacity-table').innerHTML = table([
     { label: 'Ca thi', key: 'time' },
     { label: 'Phòng', key: 'base' },
-    { label: 'Chi tiết cửa', left: true, get: (r) => Object.entries(r.parts).map(([k, v]) => `${k}: ${v}`).join(' · ') },
+    {
+      label: `SV từng cửa (1 CBCT ≤ ${cfg.maxPerProctor ?? 48})`, left: true,
+      html: (r) => Object.entries(r.parts).sort(([a], [b]) => a.localeCompare(b, 'vi', { numeric: true }))
+        .map(([k, v]) => (v > r.maxPerDoor ? `<b class="err-text">⛔ ${esc(k)}: ${v}</b>` : `${esc(k)}: ${v}`)).join(' · '),
+    },
     { label: 'Tổng SV', key: 'total', num: true },
     { label: 'Công suất', get: (r) => r.capacity ?? '?', num: true },
-    { label: 'Tình trạng', get: (r) => ({ over: '⛔ Vượt', ok: '✓', unknown: 'Chưa khai' })[r.status] },
-  ], caps, (r) => (r.status === 'ok' ? '' : r.status));
+    {
+      label: 'Tình trạng',
+      get: (r) => [r.status === 'over' && '⛔ Vượt công suất', r.status === 'unknown' && 'Chưa khai', r.doorsOver.length && '⛔ Cửa vượt số SV/CBCT']
+        .filter(Boolean).join(' · ') || '✓',
+    },
+  ], caps, (r) => (r.doorsOver.length ? 'over' : r.status === 'ok' ? '' : r.status));
 
   $('#detail-table').innerHTML = table([
     { label: 'Giờ thi', key: 'time' },

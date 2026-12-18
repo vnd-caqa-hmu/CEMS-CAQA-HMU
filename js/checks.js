@@ -38,8 +38,18 @@ export function checkDuplicates(files) {
   return out.sort((a, b) => a.time.localeCompare(b.time) || a.msv.localeCompare(b.msv));
 }
 
-/** Tổng SV theo (ca, phòng gốc) so với công suất. rooms: [{room, capacity}] */
-export function checkCapacity(files, rooms = []) {
+/** Tên cửa chuẩn hóa: "302 a" → "302A", "302" → "302" (không ghi cửa). */
+export function doorKey(room) {
+  const s = String(room ?? '').trim().toUpperCase();
+  const m = s.match(/(\d+)\s*([A-Z])?/);
+  return m ? `${m[1]}${m[2] || ''}` : s;
+}
+
+/**
+ * Tổng SV theo (ca, phòng gốc) so với công suất, và số SV từng cửa (A/B) trong ca:
+ * mỗi cửa 1 CBCT phụ trách, tối đa maxPerDoor SV. rooms: [{room, capacity}]
+ */
+export function checkCapacity(files, rooms = [], maxPerDoor = 48) {
   const capOf = new Map(rooms.filter((r) => r.room).map((r) => [roomBase(r.room), Number(r.capacity)]));
   const map = new Map();
   for (const { r } of allRows(files)) {
@@ -49,13 +59,15 @@ export function checkCapacity(files, rooms = []) {
     if (!map.has(key)) map.set(key, { time: r.time, base, total: 0, parts: {} });
     const g = map.get(key);
     g.total++;
-    g.parts[r.room] = (g.parts[r.room] || 0) + 1;
+    const door = doorKey(r.room);
+    g.parts[door] = (g.parts[door] || 0) + 1;
   }
   return [...map.values()]
     .map((g) => {
       const capacity = capOf.has(g.base) && Number.isFinite(capOf.get(g.base)) ? capOf.get(g.base) : null;
       const status = capacity === null ? 'unknown' : g.total > capacity ? 'over' : 'ok';
-      return { ...g, capacity, status };
+      const doorsOver = maxPerDoor ? Object.entries(g.parts).filter(([, n]) => n > maxPerDoor).map(([door, n]) => ({ door, n })) : [];
+      return { ...g, capacity, status, doorsOver, maxPerDoor };
     })
     .sort((a, b) => a.time.localeCompare(b.time) || a.base.localeCompare(b.base, 'vi', { numeric: true }));
 }

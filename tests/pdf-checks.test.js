@@ -72,9 +72,17 @@ test('công suất phòng gộp cửa A/B', () => {
   const r402 = cap.find((c) => c.base === '402');
   assert.equal(r402.total, 92);
   assert.equal(r402.status, 'over');
-  assert.deepEqual(r402.parts, { '402A': 45, '402 B': 47 });
+  assert.deepEqual(r402.parts, { '402A': 45, '402B': 47 });
+  assert.deepEqual(r402.doorsOver, []);
   assert.equal(cap.find((c) => c.base === '501').status, 'unknown');
   assert.equal(checkCapacity(files, [{ room: '402', capacity: 92 }]).find((c) => c.base === '402').status, 'ok');
+});
+
+test('cửa vượt số SV 1 CBCT phụ trách (nhiều đối tượng cùng cửa trong 1 ca)', () => {
+  const files = [mk('LLCB YHCT', 'Y3', [...Array(40)].map((_, i) => st('a' + i, '302A', '15:00'))), mk('LLCB YHCT', 'Y5', [...Array(18)].map((_, i) => st('b' + i, '302 a', '15:00')))];
+  const r = checkCapacity(files, [{ room: '302', capacity: 72 }], 48).find((c) => c.base === '302');
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.doorsOver, [{ door: '302A', n: 58 }]);
 });
 
 test('bảng tổng hợp phòng và chi tiết', () => {

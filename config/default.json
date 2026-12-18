@@ -1,4 +1,5 @@
 {
+  "maxPerProctor": 48,
   "rooms": [
     { "room": "202", "capacity": 41, "note": "1 cửa B: B (186-226)" },
     { "room": "203", "capacity": 72, "note": "2 cửa: A (150-185), B (114-149)" },
